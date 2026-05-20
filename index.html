@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Rearranger</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: #f5f5dc;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #4a3f35;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      height: 100vh;
+    }
+
+    /* ── Main canvas column ─────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 28px 24px 24px;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .app-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #5a4530;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      border-radius: 14px;
+      border: 1.5px solid #d5c4a0;
+      background: rgba(255, 255, 255, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .hint {
+      position: absolute;
+      text-align: center;
+      color: #b8a880;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .hint strong { font-size: 15px; display: block; margin-bottom: 7px; font-weight: 600; }
+    .hint span   { font-size: 12px; }
+
+    #canvas {
+      display: none;
+      max-width: 100%;
+      max-height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ── Slider ──────────────────────────────────── */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-row .lbl {
+      font-size: 11px;
+      color: #8b7555;
+      white-space: nowrap;
+      min-width: 48px;
+    }
+
+    .slider-row .lbl:last-child { text-align: right; }
+
+    #slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: #ddd0b0;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+
+    #slider:disabled { cursor: not-allowed; }
+
+    #slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(
+        to right,
+        #8b6f4e 0%,
+        #8b6f4e var(--fill, 0%),
+        #ddd0b0 var(--fill, 0%),
+        #ddd0b0 100%
+      );
+    }
+
+    #slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      margin-top: -8px;
+      border-radius: 50%;
+      background: #7a5f3e;
+      border: 2.5px solid #f5f5dc;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.22);
+      cursor: inherit;
+    }
+
+    #slider::-moz-range-progress { background: #8b6f4e; border-radius: 3px; height: 6px; }
+    #slider::-moz-range-thumb {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: #7a5f3e;
+      border: 2.5px solid #f5f5dc;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.22);
+      cursor: inherit;
+    }
+
+    #slider:disabled::-webkit-slider-thumb { background: #c0b090; }
+    #slider:disabled::-moz-range-thumb     { background: #c0b090; }
+
+    /* ── Play button ─────────────────────────────── */
+    .play-row {
+      display: flex;
+      justify-content: center;
+    }
+
+    #playBtn {
+      background: #7a5f3e;
+      color: #f5f5dc;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 28px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, box-shadow 0.15s, transform 0.05s;
+      min-width: 120px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+      user-select: none;
+    }
+
+    #playBtn:hover:not(:disabled)  { background: #8b6f4e; }
+    #playBtn:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 0 2px rgba(0,0,0,0.2); }
+    #playBtn:disabled {
+      background: #c5b58d;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    #status {
+      font-size: 12px;
+      color: #9a8060;
+      text-align: center;
+      height: 16px;
+    }
+
+    /* ── Right panel ─────────────────────────────── */
+    .panel {
+      width: 272px;
+      flex-shrink: 0;
+      border-left: 1px solid #d5c4a0;
+      padding: 28px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow-y: auto;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: #8b7555;
+      margin-bottom: 14px;
+    }
+
+    .img-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #6a5540;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .drop-zone {
+      border: 2px dashed #c8b285;
+      border-radius: 11px;
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 14px 12px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.38);
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+      user-select: none;
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.over {
+      border-color: #8b6f4e;
+      background: rgba(255, 255, 255, 0.68);
+      box-shadow: 0 0 0 3px rgba(139, 111, 78, 0.14);
+    }
+
+    .drop-zone.loaded {
+      border-style: solid;
+      border-color: #7a6040;
+    }
+
+    .drop-zone .dz-num {
+      font-size: 30px;
+      font-weight: 800;
+      color: #c8b285;
+      line-height: 1;
+    }
+
+    .drop-zone.loaded .dz-num { display: none; }
+
+    .drop-zone .dz-main { font-size: 12px; color: #7a6850; }
+    .drop-zone .dz-sub  { font-size: 10px; color: #b09870; }
+    .drop-zone.loaded .dz-sub { display: none; }
+
+    .drop-zone .thumb {
+      width: 100%;
+      max-height: 76px;
+      object-fit: contain;
+      border-radius: 5px;
+      display: none;
+      pointer-events: none;
+    }
+
+    .drop-zone.loaded .thumb { display: block; }
+
+    .note {
+      font-size: 11px;
+      line-height: 1.75;
+      color: #9a8060;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 9px;
+      border: 1px solid #ddd0b0;
+      margin-top: auto;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ── Canvas + slider ──────────────────────────────────────────── -->
+  <div class="main">
+    <div class="app-title">Pixel Rearranger</div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="hint" id="hint">
+        <strong>No images loaded</strong>
+        <span>Upload both images using the panel on the right</span>
+      </div>
+      <canvas id="canvas"></canvas>
+    </div>
+
+    <div class="slider-row">
+      <span class="lbl">Image 1</span>
+      <input type="range" id="slider" min="0" max="1000" value="0" disabled>
+      <span class="lbl">Image 2</span>
+    </div>
+
+    <div class="play-row">
+      <button id="playBtn" type="button" disabled>Play</button>
+    </div>
+
+    <p id="status">Load two images to begin the transformation</p>
+  </div>
+
+  <!-- ── Right panel ──────────────────────────────────────────────── -->
+  <div class="panel">
+    <div>
+      <div class="section-title">Images</div>
+
+      <div class="img-label">Source image</div>
+      <div class="drop-zone" id="drop1" tabindex="0" role="button" aria-label="Upload source image">
+        <input id="file1" type="file" accept="image/*" style="display:none">
+        <div class="dz-num">1</div>
+        <img class="thumb" alt="Source image preview">
+        <div class="dz-main">Drag &amp; drop or click to browse</div>
+        <div class="dz-sub">PNG, JPG, WEBP, GIF, BMP…</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="img-label">Target image</div>
+      <div class="drop-zone" id="drop2" tabindex="0" role="button" aria-label="Upload target image">
+        <input id="file2" type="file" accept="image/*" style="display:none">
+        <div class="dz-num">2</div>
+        <img class="thumb" alt="Target image preview">
+        <div class="dz-main">Drag &amp; drop or click to browse</div>
+        <div class="dz-sub">PNG, JPG, WEBP, GIF, BMP…</div>
+      </div>
+    </div>
+
+    <div class="note">
+      Pixels are sorted by hue, saturation, and brightness in both images,
+      then matched pair-wise in sorted order. This minimises total colour
+      distance — a one-dimensional optimal transport plan.
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+// ── Dimensions derived from source image (capped so sorting stays fast) ───────
+const MAX_DIM = 1200; // longest side cap in pixels
+
+let W = 0, H = 0, N = 0;
+let SX, SY, DX, DY, SR, SG, SB, outBuf;
+
+// ── DOM ──────────────────────────────────────────────────────────────────────
+const canvas   = document.getElementById('canvas');
+const ctx      = canvas.getContext('2d');
+const slider   = document.getElementById('slider');
+const statusEl = document.getElementById('status');
+const hint     = document.getElementById('hint');
+
+// ── App state ────────────────────────────────────────────────────────────────
+const imgCache  = [null, null];
+const pending   = [null, null]; // {img, zone, name} for image 2 arriving before image 1
+let ready = false;
+let rafId = null;
+
+// ── Buffer init (called once image 1 dimensions are known) ───────────────────
+function initBuffers(w, h) {
+  W = w; H = h; N = w * h;
+  SX = new Float32Array(N); SY = new Float32Array(N);
+  DX = new Float32Array(N); DY = new Float32Array(N);
+  SR = new Uint8Array(N); SG = new Uint8Array(N); SB = new Uint8Array(N);
+  outBuf = new Uint8ClampedArray(N * 4);
+  canvas.width  = W;
+  canvas.height = H;
+}
+
+// ── Compute work dimensions: preserve aspect ratio, cap longest side ──────────
+function capDims(iw, ih) {
+  if (iw <= MAX_DIM && ih <= MAX_DIM) return [iw, ih];
+  const s = Math.min(MAX_DIM / iw, MAX_DIM / ih);
+  return [Math.round(iw * s), Math.round(ih * s)];
+}
+
+// ── Drop zone setup ──────────────────────────────────────────────────────────
+function wireZone(zoneId, fileId, imgIdx) {
+  const zone  = document.getElementById(zoneId);
+  const input = document.getElementById(fileId);
+
+  zone.addEventListener('click',   () => input.click());
+  zone.addEventListener('keydown', e  => { if (e.key === 'Enter' || e.key === ' ') input.click(); });
+
+  zone.addEventListener('dragenter', e => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) {
+      ingest(f, imgIdx, zone);
+    } else if (f) {
+      setStatus('Only image files are supported (PNG, JPG, WEBP, GIF…)');
+    }
+  });
+
+  input.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (f) ingest(f, imgIdx, zone);
+    input.value = '';
+  });
+}
+
+wireZone('drop1', 'file1', 0);
+wireZone('drop2', 'file2', 1);
+
+// ── Image ingestion ──────────────────────────────────────────────────────────
+function ingest(file, idx, zone) {
+  setStatus('Loading image…');
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+
+  img.onload = () => {
+    URL.revokeObjectURL(url); // image is decoded into memory; URL no longer needed
+
+    if (idx === 0) {
+      // Source image defines the working dimensions
+      const [w, h] = capDims(img.naturalWidth, img.naturalHeight);
+      initBuffers(w, h);
+      processImage(img, 0, zone, file.name);
+
+      // Process any target that arrived before us
+      if (pending[1]) {
+        const p = pending[1]; pending[1] = null;
+        processImage(p.img, 1, p.zone, p.name);
+      }
+    } else {
+      if (W === 0) {
+        // Source not loaded yet — hold the decoded image
+        pending[1] = { img, zone, name: file.name };
+        updateZoneUI(zone, img, file.name);
+        setStatus('Target image stored — load the source image to continue.');
+      } else {
+        processImage(img, 1, zone, file.name);
+      }
+    }
+  };
+
+  img.onerror = () => { URL.revokeObjectURL(url); setStatus('Failed to load that file.'); };
+  img.src = url;
+}
+
+// ── Process one decoded image into the pixel cache ───────────────────────────
+function processImage(img, idx, zone, name) {
+  // Image 1: drawn at its own W×H (identity scale after capDims).
+  // Image 2: scaled to fit W×H while preserving its own aspect ratio,
+  //          with beige fill around it (letterbox / pillarbox).
+  const off    = document.createElement('canvas');
+  off.width    = W; off.height = H;
+  const offCtx = off.getContext('2d');
+
+  if (idx === 0) {
+    offCtx.drawImage(img, 0, 0, W, H);
+  } else {
+    // Beige background so empty bars blend with the page
+    offCtx.fillStyle = '#f5f5dc';
+    offCtx.fillRect(0, 0, W, H);
+
+    // Compute largest centred rect that preserves image 2's aspect ratio
+    const ar  = img.naturalWidth / img.naturalHeight;
+    const car = W / H;
+    let dW, dH, dX, dY;
+    if (ar > car) {            // image 2 is relatively wider → fit by width
+      dW = W;
+      dH = Math.round(W / ar);
+      dX = 0;
+      dY = ((H - dH) / 2) | 0;
+    } else {                   // image 2 is relatively taller → fit by height
+      dH = H;
+      dW = Math.round(H * ar);
+      dX = ((W - dW) / 2) | 0;
+      dY = 0;
+    }
+    offCtx.drawImage(img, dX, dY, dW, dH);
+  }
+
+  const { data } = offCtx.getImageData(0, 0, W, H);
+
+  updateZoneUI(zone, img, name);
+
+  const pixels = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const o = i << 2;
+    const r = data[o], g = data[o + 1], b = data[o + 2];
+    pixels[i] = { x: i % W, y: (i / W) | 0, r, g, b, key: hsvKey(r, g, b) };
+  }
+  imgCache[idx] = pixels;
+
+  if (imgCache[0] && imgCache[1]) {
+    buildMapping();
+  } else {
+    if (idx === 0) showImage(pixels);
+    setStatus(`Image ${idx + 1} loaded — load the ${idx === 0 ? 'target' : 'source'} image to continue.`);
+  }
+}
+
+// ── Update drop zone UI with a thumbnail ─────────────────────────────────────
+function updateZoneUI(zone, img, name) {
+  // Thumbnail at display size, preserving the image's own aspect ratio
+  const TMAX = 320;
+  const s  = Math.min(TMAX / img.naturalWidth, TMAX / img.naturalHeight, 1);
+  const tw = Math.round(img.naturalWidth * s);
+  const th = Math.round(img.naturalHeight * s);
+  const tc = document.createElement('canvas');
+  tc.width = tw; tc.height = th;
+  tc.getContext('2d').drawImage(img, 0, 0, tw, th);
+
+  zone.classList.add('loaded');
+  zone.querySelector('.thumb').src = tc.toDataURL('image/jpeg', 0.85);
+  zone.querySelector('.dz-main').textContent = name.length > 26 ? name.slice(0, 24) + '…' : name;
+}
+
+// ── Display single image (before mapping is computed) ────────────────────────
+function showImage(pixels) {
+  for (let i = 0; i < N; i++) {
+    const o = i << 2;
+    outBuf[o]     = pixels[i].r;
+    outBuf[o + 1] = pixels[i].g;
+    outBuf[o + 2] = pixels[i].b;
+    outBuf[o + 3] = 255;
+  }
+  ctx.putImageData(new ImageData(outBuf, W, H), 0, 0);
+  canvas.style.display = 'block';
+  hint.style.display   = 'none';
+}
+
+// ── HSV sort key ─────────────────────────────────────────────────────────────
+// Returns a single integer: primary = hue, secondary = saturation, tertiary = value.
+// Sorting pixels by this key groups similar colours together, making the
+// sorted-order matching a good approximation of 1-D optimal transport.
+function hsvKey(r, g, b) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn;
+  let h = 0;
+  if (d > 0) {
+    if      (mx === rn) h = ((gn - bn) / d + 6) % 6;
+    else if (mx === gn) h = (bn - rn) / d + 2;
+    else                h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  const s = mx === 0 ? 0 : d / mx;
+  return ((h * 1023) | 0) * 1048576
+       + ((s * 1023) | 0) * 1024
+       + ((mx * 1023) | 0);
+}
+
+// ── Build optimal pixel mapping ──────────────────────────────────────────────
+function buildMapping() {
+  setStatus('Computing optimal pixel mapping…');
+
+  // Two rAF calls ensure the browser paints the status message before the
+  // synchronous sort begins.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const p1 = imgCache[0].slice().sort((a, b) => a.key - b.key);
+    const p2 = imgCache[1].slice().sort((a, b) => a.key - b.key);
+
+    for (let i = 0; i < N; i++) {
+      SX[i] = p1[i].x; SY[i] = p1[i].y;
+      SR[i] = p1[i].r; SG[i] = p1[i].g; SB[i] = p1[i].b;
+      DX[i] = p2[i].x; DY[i] = p2[i].y;
+    }
+
+    ready = true;
+    slider.disabled  = false;
+    playBtn.disabled = false;
+    slider.value = 0;
+    slider.style.setProperty('--fill', '0%');
+
+    canvas.style.display = 'block';
+    hint.style.display   = 'none';
+
+    render(0); // show source image at t=0
+    setStatus('Drag the slider or click Play to animate the transformation');
+  }));
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
+// Pixels keep their source colour throughout the animation — only their
+// positions change. At t=1 the source pixels have slid to where the
+// HSV-matched target pixels live, reconstructing the target image.
+function render(t) {
+  const u = 1 - t;
+
+  // Fill with beige background (positions not splatted show beige)
+  for (let i = 0; i < outBuf.length; i += 4) {
+    outBuf[i] = 245; outBuf[i + 1] = 245; outBuf[i + 2] = 220; outBuf[i + 3] = 255;
+  }
+
+  // Splat each source pixel at its interpolated position. Colour is unchanged.
+  for (let i = 0; i < N; i++) {
+    const x   = (SX[i] * u + DX[i] * t + 0.5) | 0;
+    const y   = (SY[i] * u + DY[i] * t + 0.5) | 0;
+    const idx = (y * W + x) << 2;
+    outBuf[idx]     = SR[i];
+    outBuf[idx + 1] = SG[i];
+    outBuf[idx + 2] = SB[i];
+    outBuf[idx + 3] = 255;
+  }
+
+  ctx.putImageData(new ImageData(outBuf, W, H), 0, 0);
+}
+
+// ── Slider input (user drag) ─────────────────────────────────────────────────
+slider.addEventListener('input', () => {
+  if (playing) stopPlay(); // any user drag cancels playback
+  const pct = (slider.value / 10).toFixed(1) + '%';
+  slider.style.setProperty('--fill', pct);
+  if (!ready) return;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(() => { render(slider.value / 1000); rafId = null; });
+});
+
+// ── Play / pause ─────────────────────────────────────────────────────────────
+const playBtn = document.getElementById('playBtn');
+const PLAY_DURATION_MS = 5000; // 5 seconds, left → right
+let playing       = false;
+let playStartTime = 0;
+let playStartVal  = 0;
+
+function setSliderValue(v) {
+  v = Math.max(0, Math.min(1000, v));
+  slider.value = v;
+  slider.style.setProperty('--fill', (v / 10).toFixed(1) + '%');
+  render(v / 1000);
+}
+
+function startPlay() {
+  if (!ready) return;
+  // If at (or past) the end, restart from the beginning
+  if (+slider.value >= 1000) setSliderValue(0);
+  playStartTime = performance.now();
+  playStartVal  = +slider.value;
+  playing = true;
+  playBtn.textContent = 'Pause';
+  requestAnimationFrame(playTick);
+}
+
+function stopPlay() {
+  playing = false;
+  playBtn.textContent = 'Play';
+}
+
+function playTick(now) {
+  if (!playing) return;
+  const elapsed = now - playStartTime;
+  const v = playStartVal + (elapsed / PLAY_DURATION_MS) * 1000;
+  if (v >= 1000) {
+    setSliderValue(1000);
+    stopPlay();
+    return;
+  }
+  setSliderValue(v);
+  requestAnimationFrame(playTick);
+}
+
+playBtn.addEventListener('click', () => {
+  if (!ready) return;
+  if (playing) stopPlay();
+  else         startPlay();
+});
+
+function setStatus(msg) { statusEl.textContent = msg; }
+</script>
+</body>
+</html>
